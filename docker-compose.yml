@@ -1,0 +1,46 @@
+# 实时物联网设备监控平台 —— 一键部署编排
+#
+#   docker compose up -d --build
+#   浏览器访问 http://localhost:8080
+#
+# 架构：nginx(前端静态资源 + /api 反代) -> uvicorn(FastAPI + 内置设备数据模拟器) -> SQLite
+services:
+  backend:
+    build:
+      context: ./backend
+    image: iot-monitor-backend:1.0.0
+    container_name: iot-monitor-backend
+    restart: unless-stopped
+    environment:
+      # 时序数据落盘目录（对应 backend/app/config.py 的 DATA_DIR）
+      DATA_DIR: /app/data
+      TZ: Asia/Shanghai
+    volumes:
+      # SQLite 数据持久化，容器重建不丢设备与历史数据
+      - backend-data:/app/data
+    expose:
+      - "8000"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3).status == 200 else 1)"
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  frontend:
+    build:
+      context: ./frontend
+    image: iot-monitor-frontend:1.0.0
+    container_name: iot-monitor-frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "8080:80"
+
+volumes:
+  backend-data:
